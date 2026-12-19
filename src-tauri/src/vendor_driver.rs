@@ -278,7 +278,7 @@ pub fn status(app_data_dir: &Path) -> Result<VendorDriverStatus, String> {
         installed: true,
         dll_name: Some(info.dll_name),
         exported_functions: info.exports.len(),
-        details: "x64 HIDUsb.dll извлечена и проверена. Библиотека пока не загружается; HID-команды не отправляются.".to_owned(),
+        details: "x64 HIDUsb.dll извлечена; структура PE и ожидаемые экспорты проверены. Цифровая подпись не проверяется. Библиотека пока не загружается; HID-команды не отправляются.".to_owned(),
     })
 }
 
