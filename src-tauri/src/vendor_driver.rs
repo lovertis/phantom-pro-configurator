@@ -315,10 +315,25 @@ pub fn install(app_data_dir: &Path, source_base64: &str) -> Result<VendorDriverS
     file.sync_all().map_err(|error| format!("Не удалось сохранить библиотеку: {error}"))?;
     drop(file);
 
-    if destination.exists() {
-        fs::remove_file(&destination).map_err(|error| format!("Не удалось заменить старую библиотеку: {error}"))?;
+    let backup = parent.join("HIDUsb.dll.previous");
+    if backup.exists() {
+        fs::remove_file(&backup).map_err(|error| format!("Не удалось удалить предыдущую резервную копию: {error}"))?;
     }
-    fs::rename(&temporary, &destination).map_err(|error| format!("Не удалось установить библиотеку: {error}"))?;
+    let had_previous = destination.exists();
+    if had_previous {
+        fs::rename(&destination, &backup)
+            .map_err(|error| format!("Не удалось безопасно сохранить предыдущую библиотеку: {error}"))?;
+    }
+    if let Err(error) = fs::rename(&temporary, &destination) {
+        if had_previous {
+            let _ = fs::rename(&backup, &destination);
+        }
+        return Err(format!("Не удалось установить библиотеку; предыдущая версия восстановлена: {error}"));
+    }
+    if had_previous {
+        fs::remove_file(&backup)
+            .map_err(|error| format!("Новая библиотека установлена, но не удалось удалить резервную копию: {error}"))?;
+    }
 
     status(app_data_dir).map(|mut result| {
         result.exported_functions = export_count;
