@@ -68,22 +68,26 @@ struct HidCaptureResult {
     reports: Vec<HidReportSample>,
 }
 
+fn validate_capture_request(vendor_id: u16, product_id: u16, duration_ms: u64) -> Result<(), String> {
+    if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
+        return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
+    }
+    if !(500..=5_000).contains(&duration_ms) {
+        return Err("Длительность захвата должна быть от 500 до 5000 мс.".to_owned());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn capture_hid_reports(
     vendor_id: u16,
     product_id: u16,
     duration_ms: u64,
 ) -> Result<HidCaptureResult, String> {
-    const MAX_DURATION_MS: u64 = 5_000;
     const MAX_REPORTS: usize = 256;
     const MAX_REPORT_BYTES: usize = 1_024;
 
-    if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
-        return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
-    }
-    if !(500..=MAX_DURATION_MS).contains(&duration_ms) {
-        return Err("Длительность захвата должна быть от 500 до 5000 мс.".to_owned());
-    }
+    validate_capture_request(vendor_id, product_id, duration_ms)?;
 
     let api = hidapi::HidApi::new()
         .map_err(|error| format!("Не удалось инициализировать HIDAPI: {error}"))?;
@@ -104,7 +108,7 @@ fn capture_hid_reports(
     let usage = info.usage();
     let device = info
         .open_device(&api)
-        .map_err(|error| format!("Не удалось открыть HID-интерфейс только для чтения: {error}"))?;
+        .map_err(|error| format!("Не удалось открыть HID-интерфейс для чтения входящих отчётов: {error}"))?;
 
     let started = Instant::now();
     let mut buffer = [0u8; MAX_REPORT_BYTES];
@@ -189,4 +193,26 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![list_hid_devices, open_mouse_settings, capture_hid_reports, install_vendor_driver_runtime, get_vendor_driver_runtime_status])
         .run(tauri::generate_context!())
         .expect("error while running Phantom Control");
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::validate_capture_request;
+
+    #[test]
+    fn only_known_phantom_candidates_can_be_captured() {
+        assert!(validate_capture_request(0x3554, 0xF52E, 3_000).is_ok());
+        assert!(validate_capture_request(0x3554, 0xF52D, 3_000).is_ok());
+        assert!(validate_capture_request(0x1234, 0xF52E, 3_000).is_err());
+        assert!(validate_capture_request(0x3554, 0x0001, 3_000).is_err());
+    }
+
+    #[test]
+    fn capture_duration_is_bounded() {
+        assert!(validate_capture_request(0x3554, 0xF52E, 499).is_err());
+        assert!(validate_capture_request(0x3554, 0xF52E, 500).is_ok());
+        assert!(validate_capture_request(0x3554, 0xF52E, 5_000).is_ok());
+        assert!(validate_capture_request(0x3554, 0xF52E, 5_001).is_err());
+    }
 }
