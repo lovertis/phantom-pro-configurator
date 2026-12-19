@@ -379,7 +379,7 @@ mod tests {
         write_u32(&mut bytes, export + 12, 0x1040);
         write_u32(&mut bytes, export + 24, 4);
         write_u32(&mut bytes, export + 32, 0x1050);
-        bytes[0x240..0x24a].copy_from_slice(b"HIDUsb.dll\0");
+        bytes[0x240..0x24b].copy_from_slice(b"HIDUsb.dll\0");
 
         let names = [
             ("CS_UsbServer_Start", 0x1060u32),
