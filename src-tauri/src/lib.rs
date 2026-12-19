@@ -75,7 +75,7 @@ fn validate_capture_request(device_index: usize, vendor_id: u16, product_id: u16
     if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
         return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
     }
-    if device_index > 65_535 || interface_number < -1 || !matches!(usage_page, 0xFF03 | 0xFF05) || usage > u16::MAX {
+    if device_index > 65_535 || interface_number < -1 || !matches!(usage_page, 0xFF03 | 0xFF05) {
         return Err("Недопустимый HID-интерфейс для захвата.".to_owned());
     }
     if !(500..=5_000).contains(&duration_ms) {
@@ -229,5 +229,12 @@ mod tests {
         assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 500).is_ok());
         assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 5_000).is_ok());
         assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 5_001).is_err());
+    }
+
+    #[test]
+    fn capture_requires_a_vendor_interface_and_valid_index() {
+        assert!(validate_capture_request(65_536, 0x3554, 0xF52E, 0, 0xFF03, 1, 3_000).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, -2, 0xFF03, 1, 3_000).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0x0001, 1, 3_000).is_err());
     }
 }
