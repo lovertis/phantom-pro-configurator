@@ -1,4 +1,8 @@
 use serde::Serialize;
+use tauri::Manager;
+
+mod vendor_driver;
+use vendor_driver::VendorDriverStatus;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +44,30 @@ fn list_hid_devices() -> Result<Vec<HidDeviceInfo>, String> {
     Ok(devices)
 }
 
+
+#[tauri::command]
+fn install_vendor_driver_runtime(
+    app: tauri::AppHandle,
+    source_base64: String,
+) -> Result<VendorDriverStatus, String> {
+    let app_data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Не удалось определить папку данных приложения: {error}"))?;
+    vendor_driver::install(&app_data_dir, &source_base64)
+}
+
+#[tauri::command]
+fn get_vendor_driver_runtime_status(
+    app: tauri::AppHandle,
+) -> Result<VendorDriverStatus, String> {
+    let app_data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Не удалось определить папку данных приложения: {error}"))?;
+    vendor_driver::status(&app_data_dir)
+}
+
 #[tauri::command]
 fn open_mouse_settings() -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -59,7 +87,7 @@ fn open_mouse_settings() -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![list_hid_devices, open_mouse_settings])
+        .invoke_handler(tauri::generate_handler![list_hid_devices, open_mouse_settings, install_vendor_driver_runtime, get_vendor_driver_runtime_status])
         .run(tauri::generate_context!())
         .expect("error while running Phantom Control");
 }
