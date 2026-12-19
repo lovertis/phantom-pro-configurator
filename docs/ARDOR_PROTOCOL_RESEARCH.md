@@ -92,3 +92,9 @@ These results establish a native configuration API and callback shape. They **do
 ### Implementation consequence
 
 Next work should wrap the original vendor `HIDUsb.dll` read-only path, with strict architecture and file validation, and use `CS_ProtocolDataParser` for received reports. Before any write command, validate descriptor selection, callback lifetime, parser output, and read-only config results against the exact physical Phantom PRO V2. Keep firmware update, pairing, flash writes, and reset commands out of scope.
+
+## Read-only report capture added to the configurator
+
+The desktop app now offers a bounded input-report capture for the known candidate IDs only (VID `3554`, PID `F52E` or `F52D`). It selects a vendor interface with Usage Page `FF03` or `FF05`, reads incoming HID reports for a user-requested three-second window, caps the buffer at 256 reports of up to 1,024 bytes each, and can export the report bytes as a local JSON file. No Output Reports, Feature Reports or write calls are issued.
+
+This is a diagnostic aid, not proof that the captured interface is the device-settings transport. Some vendor interfaces may not emit reports during ordinary mouse movement; a zero-report capture is an informative outcome, not a reason to send guessed commands. The exported sample may contain movement/button activity and is intentionally only created by explicit user action.
