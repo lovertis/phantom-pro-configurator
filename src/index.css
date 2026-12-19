@@ -179,3 +179,6 @@ input[type=color]{background:#102039;border-color:#345578}
 .profile-import input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .dpi-remove{width:25px;height:25px;min-width:25px;padding:0;color:#d69b9b;border-color:#59404b;background:#291e2a}
 .dpi-remove:hover{color:#ffd4d4;border-color:#a65e6b;background:#3a222d}
+
+/* Verified Ardor INI import feedback */
+.import-summary{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px 10px;border:1px solid #354631;border-radius:6px;background:#1a2319;color:#b9d59b;font-size:9px;line-height:1.5}.import-summary svg{flex:none;color:#b9e66c}
