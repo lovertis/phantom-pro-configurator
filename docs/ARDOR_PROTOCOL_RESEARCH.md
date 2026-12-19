@@ -135,3 +135,9 @@ The .NET metadata and IL of the supplied EXE now give a more exact contract:
 - The native parser declaration is `void CS_ProtocolDataParser(byte[] data, IntPtr destination)`; the native function has **no input-length parameter**. The app must not call it with the short HID input reports returned by the current diagnostic capture. The managed constant `MAX_FLASH_SIZE=6912` is a useful size constraint, but the complete response buffer format, length and parser preconditions still need validation from the vendor transport and a physical device.
 
 The vendor finder wrapper also accepts two path buffers and VID/PID integer arguments before `UsbServer.Start` is called. The returned endpoint/path values have not yet been proven against this exact device; the app therefore continues to use its independent HIDAPI read-only diagnostic path rather than invoking the vendor finder or server.
+
+## Diagnostic packet preview in the app
+
+The HID diagnostic panel now recognizes a report only when its captured byte length is exactly 17 and then shows a conservative structural preview based on the managed callback offsets: report ID (byte 0), command ID (byte 1), status (byte 2), 16-bit address (bytes 3–4, big-endian), unclassified byte 5, ten payload bytes (6–15), and unclassified trailing byte (16). This matches the fields the managed callback extracts from a packet and the vendor constant `USB_PACKET_SIZE=17` / `USB_PACKET_DATA_SIZE=10`.
+
+The preview deliberately does **not** call either unknown byte a checksum or infer command semantics. It is not a request generator, does not send anything to the mouse, and does not prove that a 17-byte report from a selected HID interface is the configuration channel. Reports of every other length remain raw hex only.
