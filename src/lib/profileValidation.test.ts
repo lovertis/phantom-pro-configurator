@@ -27,7 +27,7 @@ describe("normalizeProfile", () => {
     expect(normalized.debounce).toBe(20);
     expect(normalized.rotation).toBe(30);
     expect(normalized.brightness).toBe(0);
-    expect(normalized.rgbSpeed).toBe(5);
+    expect(normalized.rgbSpeed).toBe(10);
     expect(normalized.rgbColor).toBe(defaults.rgbColor);
     expect(normalized.polling).toBe(1000);
     expect("unexpected" in normalized).toBe(false);
