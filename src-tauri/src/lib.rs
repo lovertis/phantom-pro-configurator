@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::time::{Duration, Instant};
 use tauri::Manager;
 
 mod vendor_driver;
@@ -45,6 +46,104 @@ fn list_hid_devices() -> Result<Vec<HidDeviceInfo>, String> {
 }
 
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HidReportSample {
+    elapsed_ms: u64,
+    byte_count: usize,
+    report_hex: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HidCaptureResult {
+    vendor_id: u16,
+    product_id: u16,
+    interface_number: i32,
+    usage_page: u16,
+    usage: u16,
+    duration_ms: u64,
+    truncated: bool,
+    reports: Vec<HidReportSample>,
+}
+
+#[tauri::command]
+fn capture_hid_reports(
+    vendor_id: u16,
+    product_id: u16,
+    duration_ms: u64,
+) -> Result<HidCaptureResult, String> {
+    const MAX_DURATION_MS: u64 = 5_000;
+    const MAX_REPORTS: usize = 256;
+    const MAX_REPORT_BYTES: usize = 1_024;
+
+    if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
+        return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
+    }
+    if !(500..=MAX_DURATION_MS).contains(&duration_ms) {
+        return Err("Длительность захвата должна быть от 500 до 5000 мс.".to_owned());
+    }
+
+    let api = hidapi::HidApi::new()
+        .map_err(|error| format!("Не удалось инициализировать HIDAPI: {error}"))?;
+    let info = api
+        .device_list()
+        .find(|device| {
+            device.vendor_id() == vendor_id
+                && device.product_id() == product_id
+                && matches!(device.usage_page(), 0xFF03 | 0xFF05)
+        })
+        .cloned()
+        .ok_or_else(|| {
+            "Не найден кандидатный вендорский HID-интерфейс (Usage Page FF03/FF05). Обновите список устройств и проверьте подключение.".to_owned()
+        })?;
+
+    let interface_number = info.interface_number();
+    let usage_page = info.usage_page();
+    let usage = info.usage();
+    let device = info
+        .open_device(&api)
+        .map_err(|error| format!("Не удалось открыть HID-интерфейс только для чтения: {error}"))?;
+
+    let started = Instant::now();
+    let mut buffer = [0u8; MAX_REPORT_BYTES];
+    let mut reports = Vec::new();
+
+    while started.elapsed() < Duration::from_millis(duration_ms) && reports.len() < MAX_REPORTS {
+        let elapsed = started.elapsed();
+        let remaining = duration_ms.saturating_sub(elapsed.as_millis() as u64);
+        let timeout = remaining.min(250).max(1) as i32;
+        let count = device
+            .read_timeout(&mut buffer, timeout)
+            .map_err(|error| format!("Ошибка чтения HID-отчёта: {error}"))?;
+
+        if count > 0 {
+            let report_hex = buffer[..count]
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            reports.push(HidReportSample {
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                byte_count: count,
+                report_hex,
+            });
+        }
+    }
+
+    Ok(HidCaptureResult {
+        vendor_id,
+        product_id,
+        interface_number,
+        usage_page,
+        usage,
+        duration_ms: started.elapsed().as_millis() as u64,
+        truncated: reports.len() >= MAX_REPORTS,
+        reports,
+    })
+}
+
 #[tauri::command]
 fn install_vendor_driver_runtime(
     app: tauri::AppHandle,
@@ -87,7 +186,7 @@ fn open_mouse_settings() -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![list_hid_devices, open_mouse_settings, install_vendor_driver_runtime, get_vendor_driver_runtime_status])
+        .invoke_handler(tauri::generate_handler![list_hid_devices, open_mouse_settings, capture_hid_reports, install_vendor_driver_runtime, get_vendor_driver_runtime_status])
         .run(tauri::generate_context!())
         .expect("error while running Phantom Control");
 }
