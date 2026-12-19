@@ -1,2 +1,0 @@
-cargo:rustc-link-search=native=C:\Claude\phantom-pro-configurator\src-tauri\target\debug\build\webview2-com-sys/1ac5862d238fa25c\out\x64
-cargo:rustc-link-lib=advapi32
