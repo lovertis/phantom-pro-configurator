@@ -171,3 +171,11 @@ input[type=color]{background:#102039;border-color:#345578}
   .content-scroll{padding:22px 18px}
   .settings-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Local profile tools */
+.profile-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.profile-import{position:relative;overflow:hidden;cursor:pointer}
+.profile-import input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dpi-remove{width:25px;height:25px;min-width:25px;padding:0;color:#d69b9b;border-color:#59404b;background:#291e2a}
+.dpi-remove:hover{color:#ffd4d4;border-color:#a65e6b;background:#3a222d}
