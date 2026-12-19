@@ -62,15 +62,58 @@ function App() {
   const [tab, setTab] = useState<Tab>("dpi"); const [devices, setDevices] = useState<HidDevice[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>(loadProfiles); const [profileIndex, setProfileIndex] = useState(0); const profile = profiles[profileIndex];
   const [macros, setMacros] = useState<ImportedMacro[]>([]); const [selectedMacro, setSelectedMacro] = useState(0); const [macroError, setMacroError] = useState(""); const [ardorConfigSummary, setArdorConfigSummary] = useState<string | null>(null);
-  const update = useCallback((patch: Partial<Profile>) => setProfiles(old => {
-    const next = old.map((p, i) => i === profileIndex ? { ...p, ...patch } : p);
-    try { localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); }
-    catch { setError("Не удалось сохранить профиль. Проверьте доступное место для данных приложения."); }
-    return next;
-  }), [profileIndex]);
-  const resetProfile = () => { const next = profiles.map((p, i) => i === profileIndex ? freshProfile() : p); setProfiles(next); try { localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); } catch { setError("Не удалось сохранить сброшенный профиль."); } };
-  const exportProfile = () => { const data = JSON.stringify({ app: "Phantom Control", version: 1, profile }, null, 2); const url = URL.createObjectURL(new Blob([data], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = `phantom-profile-${profileIndex + 1}.json`; link.click(); URL.revokeObjectURL(url); };
-  const importProfile = async (file?: File) => { if (!file) return; try { if (file.size > 64 * 1024) throw new Error("Файл профиля слишком большой."); const parsed = JSON.parse(await file.text()); if (parsed?.app !== "Phantom Control" || parsed?.version !== 1 || !parsed?.profile) throw new Error("Неподдерживаемый формат профиля."); const normalized = normalizeProfile(parsed.profile, defaultProfile); if (!Array.isArray(parsed.profile.dpi) || parsed.profile.dpi.length < 1 || parsed.profile.dpi.length > 6 || normalized.dpi.length !== parsed.profile.dpi.length) throw new Error("Некорректные значения DPI."); if (!Array.isArray(parsed.profile.buttonMap) || parsed.profile.buttonMap.length !== 6 || parsed.profile.buttonMap.some((v: unknown) => typeof v !== "string" || v.length > 40)) throw new Error("Некорректная карта кнопок."); const next = profiles.map((p, i) => i === profileIndex ? normalized : p); setProfiles(next); localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); } catch (e) { setError(`Импорт профиля: ${String(e)}`); } };
+  const update = useCallback((patch: Partial<Profile>) => {
+    const next = profiles.map((p, i) => i === profileIndex ? { ...p, ...patch } : p);
+    try {
+      localStorage.setItem(profileKey, JSON.stringify(next));
+      setProfiles(next);
+      setError(null);
+    } catch {
+      setError("Не удалось сохранить профиль. Проверьте доступное место для данных приложения.");
+    }
+  }, [profiles, profileIndex]);
+  const resetProfile = () => {
+    const next = profiles.map((p, i) => i === profileIndex ? freshProfile() : p);
+    try {
+      localStorage.setItem(profileKey, JSON.stringify(next));
+      setProfiles(next);
+      setError(null);
+    } catch {
+      setError("Не удалось сохранить сброшенный профиль.");
+    }
+  };
+  const exportProfile = () => {
+    const data = JSON.stringify({ app: "Phantom Control", version: 1, profile }, null, 2);
+    const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `phantom-profile-${profileIndex + 1}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importProfile = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 64 * 1024) throw new Error("Файл профиля слишком большой.");
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.app !== "Phantom Control" || parsed?.version !== 1 || !parsed?.profile || typeof parsed.profile !== "object" || Array.isArray(parsed.profile)) {
+        throw new Error("Неподдерживаемый формат профиля.");
+      }
+      const normalized = normalizeProfile(parsed.profile, defaultProfile);
+      if (!Array.isArray(parsed.profile.dpi) || parsed.profile.dpi.length < 1 || parsed.profile.dpi.length > 6 || normalized.dpi.length !== parsed.profile.dpi.length) {
+        throw new Error("Некорректные значения DPI.");
+      }
+      if (!Array.isArray(parsed.profile.buttonMap) || parsed.profile.buttonMap.length !== 6 || parsed.profile.buttonMap.some((v: unknown) => typeof v !== "string" || v.length > 40)) {
+        throw new Error("Некорректная карта кнопок.");
+      }
+      const next = profiles.map((p, i) => i === profileIndex ? normalized : p);
+      localStorage.setItem(profileKey, JSON.stringify(next));
+      setProfiles(next);
+      setError(null);
+    } catch (e) {
+      setError(`Импорт профиля: ${String(e)}`);
+    }
+  };
   const importArdorConfig = useCallback(async (file?: File) => {
     if (!file) return;
     try {
