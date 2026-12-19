@@ -251,7 +251,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_capture_request;
+    use super::{matches_hid_identity, validate_capture_request, HidCaptureTarget};
 
     #[test]
     fn only_known_phantom_candidates_can_be_captured() {
