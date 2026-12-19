@@ -185,3 +185,11 @@ input[type=color]{background:#102039;border-color:#345578}
 
 /* HID diagnostic actions stay grouped at the end of the panel heading. */
 .hid-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto;flex-wrap:wrap}
+
+.vendor-runtime{margin:13px 0;padding:11px;border:1px solid #2b333d;border-radius:7px;background:#121921}
+.vendor-runtime-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vendor-runtime-heading>div{display:grid;gap:4px;min-width:0}
+.vendor-runtime-heading strong{font-size:10px;color:#d4dce2;font-weight:650}
+.vendor-runtime-heading span{font-size:8px;color:#8b9aa8;overflow-wrap:anywhere}
+.vendor-runtime>p{margin:9px 0 0;color:#83909b;font-size:8px;line-height:1.55}
+.vendor-runtime .import-summary{margin-top:9px}
