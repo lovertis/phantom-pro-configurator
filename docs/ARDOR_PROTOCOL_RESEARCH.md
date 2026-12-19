@@ -98,3 +98,19 @@ Next work should wrap the original vendor `HIDUsb.dll` read-only path, with stri
 The desktop app now offers a bounded input-report capture for the known candidate IDs only (VID `3554`, PID `F52E` or `F52D`). It selects a vendor interface with Usage Page `FF03` or `FF05`, reads incoming HID reports for a user-requested three-second window, caps the buffer at 256 reports of up to 1,024 bytes each, and can export the report bytes as a local JSON file. No Output Reports, Feature Reports or write calls are issued.
 
 This is a diagnostic aid, not proof that the captured interface is the device-settings transport. Some vendor interfaces may not emit reports during ordinary mouse movement; a zero-report capture is an informative outcome, not a reason to send guessed commands. The exported sample may contain movement/button activity and is intentionally only created by explicit user action.
+
+## Additional x64 native disassembly findings
+
+Static disassembly of the extracted `HIDUsb.dll` (PE32+, image base `0x180000000`) confirms several managed exports are thin jump thunks into vendor implementations:
+
+- `CS_ProtocolDataParser` jumps to `ProtocolDataParser` (RVA `0x59A0`). The function takes two pointer-sized arguments under the Windows x64 ABI: an input buffer pointer and a destination configuration pointer. It calls `MouseConfigParser` and then reads fixed offsets from the input buffer while filling fields in the destination object. The parser has no explicit input-length argument in this native entry point, so it must not be called until the callback's data length and the complete expected structure layout are known.
+- `CS_UsbServer_ReadConfig` jumps to `UsbServer_ReadConfig` (RVA `0xE210`). The native helper builds an internal command record and queues it through the vendor server dispatch function. The visible internal operation code is `0x0E08`; this is not a complete HID report or a verified direct-device packet.
+- `CS_UsbServer_SetCurrentConfig` jumps to a helper at RVA `0xE440` that builds a different internal operation record using `0x0F08` and an argument byte. This is a write path and remains out of scope until the read-only pipeline and physical-device compatibility have been validated.
+- The command helpers build a fixed-size internal record and calculate a byte check value from its contents. The record is passed into the vendor server queue; the disassembly does not by itself establish the USB HID report framing, output report ID, endpoint selection, or transport-level serialization.
+
+These observations improve the static map of the vendor DLL but are not a substitute for a tested ABI definition. The application must not call `ProtocolDataParser` with an unbounded buffer or call `SetCurrentConfig` until the exact managed/native structure layout and callback buffer sizes are confirmed.
+
+
+## Interface selection in diagnostic capture
+
+The HID capture panel now lets the user select a candidate vendor interface explicitly. Before opening it, Rust re-enumerates HID devices and verifies the selected enumeration index together with VID, PID, interface number, Usage Page and Usage. The index is ephemeral and only meaningful for the current enumeration; it is deliberately not exported as a permanent hardware identifier. This reduces the chance of silently opening a different interface after hot-plugging devices, but identical descriptors on multiple physical devices remain indistinguishable without a device path or serial number.
