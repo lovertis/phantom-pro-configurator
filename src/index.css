@@ -182,3 +182,6 @@ input[type=color]{background:#102039;border-color:#345578}
 
 /* Verified Ardor INI import feedback */
 .import-summary{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px 10px;border:1px solid #354631;border-radius:6px;background:#1a2319;color:#b9d59b;font-size:9px;line-height:1.5}.import-summary svg{flex:none;color:#b9e66c}
+
+/* HID diagnostic actions stay grouped at the end of the panel heading. */
+.hid-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto;flex-wrap:wrap}
