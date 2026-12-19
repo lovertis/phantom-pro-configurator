@@ -46,6 +46,10 @@ The same official driver archive contains `driver_sensor.h`. Its static definiti
 
 The header also contains sensor-specific DPI lookup constants, including a PAW3395 entry family. This corroborates the driver configuration's `Sensor=3395` value and helps constrain future UI support. It still does not document USB/HID report IDs, packet fields, checksums, or write order, so it is not sufficient to implement hardware communication.
 
+## Executable format
+
+The bundled `Mouse Drive Beta.exe` is a 32-bit Windows PE executable with a CLR/.NET runtime header and an `mscoree.dll!_CorExeMain` entry point. This means the next productive static-analysis step is managed-assembly metadata/decompilation, rather than treating it as a native driver binary. The current environment did not include a .NET decompiler, so no method bodies or command serialization have been recovered yet.
+
 ## Native interface names found in executable strings
 
 Static strings in `Mouse Drive Beta.exe` include names such as:
