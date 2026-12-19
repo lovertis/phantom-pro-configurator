@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatFirmwareVersion, selectPreferredConnection } from "./deviceInfo";
+import { formatUsbRevision, selectPreferredConnection } from "./deviceInfo";
 
-describe("formatFirmwareVersion", () => {
-  it("decodes packed BCD release numbers", () => {
-    expect(formatFirmwareVersion(0x0313)).toBe("3.13");
-    expect(formatFirmwareVersion(0x0301)).toBe("3.01");
+describe("formatUsbRevision", () => {
+  it("formats valid packed-BCD USB release numbers", () => {
+    expect(formatUsbRevision(0x0313)).toBe("3.13");
+    expect(formatUsbRevision(0x0301)).toBe("3.01");
   });
 
-  it("does not render invalid BCD nibbles as decimal versions", () => {
-    expect(formatFirmwareVersion(0x03fa)).toBe("0x03FA");
+  it("does not render invalid BCD nibbles as decimal revisions", () => {
+    expect(formatUsbRevision(0x03fa)).toBe("0x03FA");
   });
 });
 
