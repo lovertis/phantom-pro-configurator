@@ -8,6 +8,7 @@ use vendor_driver::VendorDriverStatus;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HidDeviceInfo {
+    device_index: usize,
     vendor_id: u16,
     product_id: u16,
     product_string: Option<String>,
@@ -25,7 +26,9 @@ fn list_hid_devices() -> Result<Vec<HidDeviceInfo>, String> {
     let api = hidapi::HidApi::new().map_err(|error| format!("Не удалось инициализировать HIDAPI: {error}"))?;
     let devices = api
         .device_list()
-        .map(|device| HidDeviceInfo {
+        .enumerate()
+        .map(|(device_index, device)| HidDeviceInfo {
+            device_index,
             vendor_id: device.vendor_id(),
             product_id: device.product_id(),
             product_string: device.product_string().map(str::to_owned),
@@ -68,9 +71,12 @@ struct HidCaptureResult {
     reports: Vec<HidReportSample>,
 }
 
-fn validate_capture_request(vendor_id: u16, product_id: u16, duration_ms: u64) -> Result<(), String> {
+fn validate_capture_request(device_index: usize, vendor_id: u16, product_id: u16, interface_number: i32, usage_page: u16, usage: u16, duration_ms: u64) -> Result<(), String> {
     if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
         return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
+    }
+    if device_index > 65_535 || interface_number < -1 || !matches!(usage_page, 0xFF03 | 0xFF05) || usage > u16::MAX {
+        return Err("Недопустимый HID-интерфейс для захвата.".to_owned());
     }
     if !(500..=5_000).contains(&duration_ms) {
         return Err("Длительность захвата должна быть от 500 до 5000 мс.".to_owned());
@@ -80,24 +86,33 @@ fn validate_capture_request(vendor_id: u16, product_id: u16, duration_ms: u64) -
 
 #[tauri::command]
 fn capture_hid_reports(
+    device_index: usize,
     vendor_id: u16,
     product_id: u16,
+    interface_number: i32,
+    usage_page: u16,
+    usage: u16,
     duration_ms: u64,
 ) -> Result<HidCaptureResult, String> {
     const MAX_REPORTS: usize = 256;
     const MAX_REPORT_BYTES: usize = 1_024;
 
-    validate_capture_request(vendor_id, product_id, duration_ms)?;
+    validate_capture_request(device_index, vendor_id, product_id, interface_number, usage_page, usage, duration_ms)?;
 
     let api = hidapi::HidApi::new()
         .map_err(|error| format!("Не удалось инициализировать HIDAPI: {error}"))?;
     let info = api
         .device_list()
-        .find(|device| {
-            device.vendor_id() == vendor_id
+        .enumerate()
+        .find(|(index, device)| {
+            *index == device_index
+                && device.vendor_id() == vendor_id
                 && device.product_id() == product_id
-                && matches!(device.usage_page(), 0xFF03 | 0xFF05)
+                && device.interface_number() == interface_number
+                && device.usage_page() == usage_page
+                && device.usage() == usage
         })
+        .map(|(_, device)| device)
         .cloned()
         .ok_or_else(|| {
             "Не найден кандидатный вендорский HID-интерфейс (Usage Page FF03/FF05). Обновите список устройств и проверьте подключение.".to_owned()
@@ -202,17 +217,17 @@ mod tests {
 
     #[test]
     fn only_known_phantom_candidates_can_be_captured() {
-        assert!(validate_capture_request(0x3554, 0xF52E, 3_000).is_ok());
-        assert!(validate_capture_request(0x3554, 0xF52D, 3_000).is_ok());
-        assert!(validate_capture_request(0x1234, 0xF52E, 3_000).is_err());
-        assert!(validate_capture_request(0x3554, 0x0001, 3_000).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 3_000).is_ok());
+        assert!(validate_capture_request(1, 0x3554, 0xF52D, 0, 0xFF05, 1, 3_000).is_ok());
+        assert!(validate_capture_request(0, 0x1234, 0xF52E, 0, 0xFF03, 1, 3_000).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0x0001, 0, 0xFF03, 1, 3_000).is_err());
     }
 
     #[test]
     fn capture_duration_is_bounded() {
-        assert!(validate_capture_request(0x3554, 0xF52E, 499).is_err());
-        assert!(validate_capture_request(0x3554, 0xF52E, 500).is_ok());
-        assert!(validate_capture_request(0x3554, 0xF52E, 5_000).is_ok());
-        assert!(validate_capture_request(0x3554, 0xF52E, 5_001).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 499).is_err());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 500).is_ok());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 5_000).is_ok());
+        assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0xFF03, 1, 5_001).is_err());
     }
 }
