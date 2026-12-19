@@ -53,7 +53,8 @@ function Titlebar() { const win = getCurrentWindow(); return <header className="
 function SectionHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) { return <div className="section-header"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{action && <div className="section-action">{action}</div>}</div>; }
 function formatFirmware(release: number): string {
   const major = (release >> 8) & 0xff;
-  const minor = release & 0xff;
+  const minorByte = release & 0xff;
+  const minor = ((minorByte >> 4) & 0x0f) * 10 + (minorByte & 0x0f);
   return `${major}.${String(minor).padStart(2, "0")}`;
 }
 function DevicePanel({ devices, busy, error, onScan }: { devices: HidDevice[]; busy: boolean; error: string | null; onScan: () => void }) {
