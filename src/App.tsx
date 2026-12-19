@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Activity, AlertCircle, ArrowDown, Battery, ChevronDown, Crosshair, Gauge,
+  Activity, AlertCircle, ArrowDown, ChevronDown, Crosshair, Gauge,
   Gamepad2, Keyboard, Minus, Mouse, MousePointer2, Palette, Plus, Radio,
   RotateCcw, Settings2, ShieldCheck, SlidersHorizontal, Usb, X, Upload,
   FileText, Clock3, RotateCw, ExternalLink, Link2, Info, Zap, Save, Trash2, Download, RotateCcw as ResetIcon,
