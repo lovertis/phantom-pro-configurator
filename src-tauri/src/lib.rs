@@ -71,6 +71,33 @@ struct HidCaptureResult {
     reports: Vec<HidReportSample>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct HidCaptureTarget {
+    device_index: usize,
+    vendor_id: u16,
+    product_id: u16,
+    interface_number: i32,
+    usage_page: u16,
+    usage: u16,
+}
+
+fn matches_hid_identity(
+    target: HidCaptureTarget,
+    device_index: usize,
+    vendor_id: u16,
+    product_id: u16,
+    interface_number: i32,
+    usage_page: u16,
+    usage: u16,
+) -> bool {
+    device_index == target.device_index
+        && vendor_id == target.vendor_id
+        && product_id == target.product_id
+        && interface_number == target.interface_number
+        && usage_page == target.usage_page
+        && usage == target.usage
+}
+
 fn validate_capture_request(device_index: usize, vendor_id: u16, product_id: u16, interface_number: i32, usage_page: u16, usage: u16, duration_ms: u64) -> Result<(), String> {
     if vendor_id != 0x3554 || !matches!(product_id, 0xF52E | 0xF52D) {
         return Err("Захват разрешён только для известных кандидатов Phantom PRO V2.".to_owned());
@@ -101,16 +128,27 @@ fn capture_hid_reports(
 
     let api = hidapi::HidApi::new()
         .map_err(|error| format!("Не удалось инициализировать HIDAPI: {error}"))?;
+    let target = HidCaptureTarget {
+        device_index,
+        vendor_id,
+        product_id,
+        interface_number,
+        usage_page,
+        usage,
+    };
     let info = api
         .device_list()
         .enumerate()
         .find(|(index, device)| {
-            *index == device_index
-                && device.vendor_id() == vendor_id
-                && device.product_id() == product_id
-                && device.interface_number() == interface_number
-                && device.usage_page() == usage_page
-                && device.usage() == usage
+            matches_hid_identity(
+                target,
+                *index,
+                device.vendor_id(),
+                device.product_id(),
+                device.interface_number(),
+                device.usage_page(),
+                device.usage(),
+            )
         })
         .map(|(_, device)| device)
         .cloned()
@@ -236,5 +274,23 @@ mod tests {
         assert!(validate_capture_request(65_536, 0x3554, 0xF52E, 0, 0xFF03, 1, 3_000).is_err());
         assert!(validate_capture_request(0, 0x3554, 0xF52E, -2, 0xFF03, 1, 3_000).is_err());
         assert!(validate_capture_request(0, 0x3554, 0xF52E, 0, 0x0001, 1, 3_000).is_err());
+    }
+
+    #[test]
+    fn capture_identity_must_match_all_descriptor_fields() {
+        let target = HidCaptureTarget {
+            device_index: 3,
+            vendor_id: 0x3554,
+            product_id: 0xF52E,
+            interface_number: 2,
+            usage_page: 0xFF03,
+            usage: 1,
+        };
+        assert!(matches_hid_identity(target, 3, 0x3554, 0xF52E, 2, 0xFF03, 1));
+        assert!(!matches_hid_identity(target, 4, 0x3554, 0xF52E, 2, 0xFF03, 1));
+        assert!(!matches_hid_identity(target, 3, 0x3554, 0xF52D, 2, 0xFF03, 1));
+        assert!(!matches_hid_identity(target, 3, 0x3554, 0xF52E, 1, 0xFF03, 1));
+        assert!(!matches_hid_identity(target, 3, 0x3554, 0xF52E, 2, 0xFF05, 1));
+        assert!(!matches_hid_identity(target, 3, 0x3554, 0xF52E, 2, 0xFF03, 2));
     }
 }
