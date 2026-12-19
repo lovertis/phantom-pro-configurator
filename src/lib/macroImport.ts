@@ -2,6 +2,8 @@ export const MAX_MACRO_BYTES = 1024 * 1024;
 export const MAX_MACRO_ACTIONS = 5_000;
 export const MAX_DELAY_MS = 60_000;
 export const MAX_MOVE_DELTA = 10_000;
+export const MAX_XML_DEPTH = 64;
+export const MAX_PARSE_WARNINGS = 100;
 
 export type MacroAction =
   | { type: "keyDown" | "keyUp"; key: string }
@@ -37,6 +39,15 @@ function boundedNumber(value: string | undefined, label: string, min: number, ma
   return number;
 }
 
+function warn(warnings: string[], message: string): void {
+  if (warnings.length < MAX_PARSE_WARNINGS) warnings.push(message);
+}
+
+function pushTag(stack: string[], name: string): void {
+  if (stack.length >= MAX_XML_DEPTH) throw new MacroParseError(`XML nesting exceeds ${MAX_XML_DEPTH} levels`);
+  stack.push(name);
+}
+
 function add(actions: MacroAction[], action: MacroAction): void {
   if (actions.length >= MAX_MACRO_ACTIONS) throw new MacroParseError(`Macro exceeds ${MAX_MACRO_ACTIONS} actions`);
   actions.push(action);
@@ -53,7 +64,7 @@ function parseXml(source: string): MacroParseResult {
   const warnings: string[] = [];
   const xml = source.replace(/<!--[\s\S]*?-->/g, "");
   if (/<!--/.test(xml) || /<!\[CDATA\[|<!DOCTYPE|<!ENTITY/i.test(xml)) throw new MacroParseError("Unsupported or malformed XML construct");
-  const tokenPattern = /<\/?[A-Za-z_][A-Za-z0-9_.:-]*(?:\s+[^<>]*?)?\s*\/?>|[^<]+|</g;
+  const tokenPattern = /<\?[^?]*\?>|<\/?[A-Za-z_][A-Za-z0-9_.:-]*(?:\s+[^<>]*?)?\s*\/?>|[^<]+|</g;
   const stack: string[] = [];
   let position = 0;
   let match: RegExpExecArray | null;
@@ -62,7 +73,7 @@ function parseXml(source: string): MacroParseResult {
     position = tokenPattern.lastIndex;
     const token = match[0];
     if (!token.startsWith("<")) {
-      if (token.trim()) warnings.push("Ignored text content");
+      if (token.trim()) warn(warnings, "Ignored text content");
       continue;
     }
     if (token === "<") throw new MacroParseError("Malformed XML tag");
@@ -106,7 +117,7 @@ function parseXml(source: string): MacroParseResult {
       for (const attr of Object.keys(attrs)) if (!permitted[normalized].includes(attr)) throw new MacroParseError(`Unsupported attribute ${attr} on ${name}`);
       if (!selfClosing && !/^<[^>]+\s*\/\s*>$/.test(token)) {
         // Recognized commands must be empty elements; this is enforced at closing/content below.
-        stack.push(`!${name}`);
+        pushTag(stack, `!${name}`);
       }
       if (normalized === "keydown" || normalized === "keyup") {
         const key = attrs.key ?? attrs.keycode ?? attrs.value;
@@ -122,8 +133,8 @@ function parseXml(source: string): MacroParseResult {
       }
       if (!selfClosing && !/^<[^>]+\s*\/\s*>$/.test(token)) stack[stack.length - 1] = `!${name}`;
     } else {
-      warnings.push(`Ignored unsupported XML element: ${name}`);
-      if (!selfClosing) stack.push(name);
+      warn(warnings, `Ignored unsupported XML element: ${name}`);
+      if (!selfClosing) pushTag(stack, name);
     }
   }
   if (position !== xml.length) throw new MacroParseError("Malformed XML");
@@ -145,7 +156,7 @@ function parseLua(source: string): MacroParseResult {
     const match = accepted.exec(line);
     if (!match) {
       if (recognizedName.test(line)) throw new MacroParseError(`Malformed recognized Lua command on line ${index + 1}`);
-      warnings.push(`Ignored unsupported Lua line ${index + 1}`);
+      warn(warnings, `Ignored unsupported Lua line ${index + 1}`);
       continue;
     }
     const args = match[2].split(",").map((part) => part.trim());

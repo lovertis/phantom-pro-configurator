@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MACRO_ACTIONS, MAX_MACRO_BYTES, MacroParseError, parseMacro } from "./macroImport";
+import { MAX_MACRO_ACTIONS, MAX_MACRO_BYTES, MAX_PARSE_WARNINGS, MAX_XML_DEPTH, MacroParseError, parseMacro } from "./macroImport";
 
 describe("parseMacro XML", () => {
   it("parses constrained AMC-style actions and ignores wrapper elements", () => {
@@ -16,6 +16,19 @@ describe("parseMacro XML", () => {
       { type: "move", x: 4, y: -5 }, { type: "pressMouseButton", button: 1 },
       { type: "releaseMouseButton", button: 1 }, { type: "delay", ms: 2 },
     ]);
+  });
+
+
+  it("accepts a standard XML declaration", () => {
+    expect(parseMacro(`<?xml version="1.0" encoding="UTF-8"?><Macro><Delay ms="1"/></Macro>`, "xml").actions)
+      .toEqual([{ type: "delay", ms: 1 }]);
+  });
+
+  it("bounds XML nesting and warning accumulation", () => {
+    const nested = `<x>`.repeat(MAX_XML_DEPTH + 1) + `</x>`.repeat(MAX_XML_DEPTH + 1);
+    expect(() => parseMacro(nested, "xml")).toThrow(/nesting exceeds/);
+    const noisy = `<x/>\n`.repeat(MAX_PARSE_WARNINGS + 25);
+    expect(parseMacro(noisy, "xml").warnings).toHaveLength(MAX_PARSE_WARNINGS);
   });
 
   it("rejects malformed recognized tags and unsafe XML features", () => {
