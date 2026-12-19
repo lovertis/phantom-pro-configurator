@@ -423,7 +423,7 @@ mod tests {
 
         let mut missing_export = sample_hidusb_pe();
         let name_offset = 0x260;
-        missing_export[name_offset..name_offset + 19].copy_from_slice(b"NotTheRequiredExport");
+        missing_export[name_offset..name_offset + 19].copy_from_slice(b"Missing_Export_1234");
         assert!(extract_hidusb(&{
             let mut exe = vec![0u8; 0x200];
             exe.extend_from_slice(&(missing_export.len() as u32).to_le_bytes());
