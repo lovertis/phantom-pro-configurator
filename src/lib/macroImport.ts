@@ -134,7 +134,7 @@ function parseXml(source: string): MacroParseResult {
       if (!selfClosing && !/^<[^>]+\s*\/\s*>$/.test(token)) stack[stack.length - 1] = `!${name}`;
     } else {
       warn(warnings, `Ignored unsupported XML element: ${name}`);
-      if (!selfClosing) stack.push(name);
+      if (!selfClosing) pushTag(stack, name);
     }
   }
   if (position !== xml.length) throw new MacroParseError("Malformed XML");
