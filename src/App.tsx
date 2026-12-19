@@ -243,6 +243,12 @@ function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [devices]);
   useEffect(() => { void scan(); }, [scan]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!busy) void scan();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [scan, busy]);
   useEffect(() => { void refreshVendorDriverStatus(); }, [refreshVendorDriverStatus]);
   const onImport = async (e: React.ChangeEvent<HTMLInputElement>) => { const files = Array.from(e.target.files ?? []); let nextIndex = macros.length; setMacroError(""); for (const file of files) { try { const text = await file.text(); const parsed = parseMacro(text, file.name.toLowerCase().endsWith(".lua") ? "lua" : "xml"); setMacros(prev => [...prev, { ...parsed, name: file.name, source: file.name, format: file.name.toLowerCase().endsWith(".lua") ? "Logitech Lua subset" : file.name.toLowerCase().endsWith(".amc") ? "AMC subset" : "XML subset" }]); setSelectedMacro(nextIndex++); } catch (err) { setMacroError(`${file.name}: ${String(err)}`); } } e.target.value = ""; };
   const pages = useMemo(() => ({
