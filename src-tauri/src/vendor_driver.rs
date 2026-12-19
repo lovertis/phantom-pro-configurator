@@ -345,4 +345,75 @@ mod tests {
         let error = install(Path::new("."), &oversized).unwrap_err();
         assert!(error.contains("16 МБ"));
     }
+
+    fn write_u16(bytes: &mut [u8], offset: usize, value: u16) {
+        bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn write_u32(bytes: &mut [u8], offset: usize, value: u32) {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn sample_hidusb_pe() -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        bytes[0..2].copy_from_slice(b"MZ");
+        write_u32(&mut bytes, 0x3c, 0x80);
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        write_u16(&mut bytes, 0x84, 0x8664);
+        write_u16(&mut bytes, 0x86, 1);
+        write_u16(&mut bytes, 0x94, 0xf0);
+
+        let optional = 0x98;
+        write_u16(&mut bytes, optional, 0x20b);
+        write_u32(&mut bytes, optional + 60, 0x200);
+        write_u32(&mut bytes, optional + 112, 0x1000);
+        write_u32(&mut bytes, optional + 116, 0x100);
+
+        let section = optional + 0xf0;
+        write_u32(&mut bytes, section + 8, 0x200);
+        write_u32(&mut bytes, section + 12, 0x1000);
+        write_u32(&mut bytes, section + 16, 0x200);
+        write_u32(&mut bytes, section + 20, 0x200);
+
+        let export = 0x200;
+        write_u32(&mut bytes, export + 12, 0x1040);
+        write_u32(&mut bytes, export + 24, 4);
+        write_u32(&mut bytes, export + 32, 0x1050);
+        bytes[0x240..0x24a].copy_from_slice(b"HIDUsb.dll\0");
+
+        let names = [
+            ("CS_UsbServer_Start", 0x1060u32),
+            ("CS_UsbServer_ReadConfig", 0x1080u32),
+            ("CS_UsbServer_SetCurrentConfig", 0x10a0u32),
+            ("CS_ProtocolDataParser", 0x10c0u32),
+        ];
+        for (index, (name, rva)) in names.iter().enumerate() {
+            write_u32(&mut bytes, 0x250 + index * 4, *rva);
+            let offset = 0x200 + (*rva as usize - 0x1000);
+            let raw = name.as_bytes();
+            bytes[offset..offset + raw.len()].copy_from_slice(raw);
+            bytes[offset + raw.len()] = 0;
+        }
+        bytes
+    }
+
+    #[test]
+    fn recognizes_expected_vendor_x64_exports() {
+        let info = inspect_pe(&sample_hidusb_pe()).unwrap();
+        assert_eq!(info.dll_name, "HIDUsb.dll");
+        assert_eq!(info.exports.len(), 4);
+        assert!(REQUIRED_EXPORTS.iter().all(|name| info.exports.iter().any(|export| export == name)));
+    }
+
+    #[test]
+    fn extracts_only_length_prefixed_matching_embedded_dll() {
+        let dll = sample_hidusb_pe();
+        let mut exe = vec![0u8; 0x200];
+        exe[0..2].copy_from_slice(b"MZ");
+        exe.extend_from_slice(&(dll.len() as u32).to_le_bytes());
+        exe.extend_from_slice(&dll);
+        let (extracted, exports) = extract_hidusb(&exe).unwrap();
+        assert_eq!(extracted, dll);
+        assert_eq!(exports, REQUIRED_EXPORTS.len());
+    }
 }
