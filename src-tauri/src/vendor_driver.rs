@@ -262,6 +262,10 @@ pub fn status(app_data_dir: &Path) -> Result<VendorDriverStatus, String> {
         });
     }
 
+    let metadata = fs::metadata(&path).map_err(|error| format!("Не удалось проверить библиотеку драйвера: {error}"))?;
+    if metadata.len() > MAX_DLL_SIZE as u64 {
+        return Err("Сохранённая HID-библиотека превышает допустимый размер.".to_owned());
+    }
     let bytes = fs::read(&path).map_err(|error| format!("Не удалось проверить библиотеку драйвера: {error}"))?;
     let info = inspect_pe(&bytes).map_err(|error| format!("Сохранённая библиотека не прошла проверку: {error}"))?;
     if !info.dll_name.eq_ignore_ascii_case("HIDUsb.dll")
