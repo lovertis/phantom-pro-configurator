@@ -144,7 +144,7 @@ function App() {
       setError(`Импорт Ardor Config.ini: ${String(e)}`);
     }
   }, [profiles, profileIndex]);
-  const scan = useCallback(async () => { setBusy(true); setError(null); setCaptureResult(null); setCaptureError(null); try { setDevices(await invoke<HidDevice[]>("list_hid_devices")); } catch (e) { setError(String(e)); setDevices([]); } finally { setBusy(false); } }, []);
+  const scan = useCallback(async () => { setBusy(true); setError(null); try { setDevices(await invoke<HidDevice[]>("list_hid_devices")); } catch (e) { setError(String(e)); setDevices([]); } finally { setBusy(false); } }, []);
   const captureCandidates = useMemo(() => devices.filter(device => device.candidateMode && device.isVendorInterface), [devices]);
   const selectedCaptureDevice = captureCandidates.find(device => hidDeviceKey(device) === selectedCaptureDeviceKey) ?? captureCandidates[0];
   const captureHidReports = useCallback(async () => {
