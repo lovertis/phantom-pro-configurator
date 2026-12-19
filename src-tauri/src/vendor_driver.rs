@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_EXE_SIZE: usize = 16 * 1024 * 1024;
 const MAX_DLL_SIZE: usize = 4 * 1024 * 1024;
+const MAX_RESOURCE_CANDIDATES: usize = 4_096;
 const REQUIRED_EXPORTS: [&str; 4] = [
     "CS_UsbServer_Start",
     "CS_UsbServer_ReadConfig",
@@ -209,12 +210,17 @@ fn extract_hidusb(exe: &[u8]) -> Result<(Vec<u8>, usize), String> {
     }
 
     let mut cursor = 4usize;
+    let mut candidates_checked = 0usize;
     while cursor + 2 <= exe.len() {
         let Some(relative) = exe[cursor..].windows(2).position(|window| window == b"MZ") else {
             break;
         };
         let mz = cursor + relative;
         cursor = mz + 2;
+        candidates_checked += 1;
+        if candidates_checked > MAX_RESOURCE_CANDIDATES {
+            return Err("В EXE слишком много потенциальных встроенных ресурсов.".to_owned());
+        }
 
         if mz < 4 {
             continue;
@@ -407,6 +413,23 @@ mod tests {
         assert_eq!(info.dll_name, "HIDUsb.dll");
         assert_eq!(info.exports.len(), 4);
         assert!(REQUIRED_EXPORTS.iter().all(|name| info.exports.iter().any(|export| export == name)));
+    }
+
+    #[test]
+    fn rejects_wrong_machine_and_missing_required_exports() {
+        let mut wrong_machine = sample_hidusb_pe();
+        write_u16(&mut wrong_machine, 0x84, 0x014c);
+        assert!(inspect_pe(&wrong_machine).unwrap_err().contains("x64"));
+
+        let mut missing_export = sample_hidusb_pe();
+        let name_offset = 0x260;
+        missing_export[name_offset..name_offset + 19].copy_from_slice(b"NotTheRequiredExport");
+        assert!(extract_hidusb(&{
+            let mut exe = vec![0u8; 0x200];
+            exe.extend_from_slice(&(missing_export.len() as u32).to_le_bytes());
+            exe.extend_from_slice(&missing_export);
+            exe
+        }).is_err());
     }
 
     #[test]
