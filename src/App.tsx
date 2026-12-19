@@ -10,6 +10,7 @@ import {
 import { parseMacro } from "./lib/macroImport";
 import type { MacroParseResult } from "./lib/macroImport";
 import { parseArdorConfig } from "./lib/ardorConfig";
+import { normalizeProfile } from "./lib/profileValidation";
 
 type HidDevice = {
   vendorId: number; productId: number; productString: string | null; manufacturerString: string | null;
@@ -40,12 +41,7 @@ function loadProfiles(): Profile[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(profileKey) ?? "null");
     if (!Array.isArray(parsed)) return Array.from({ length: 4 }, freshProfile);
-    return Array.from({ length: 4 }, (_, i) => {
-      const raw = parsed[i] && typeof parsed[i] === "object" ? parsed[i] as Partial<Profile> : {};
-      const dpi = Array.isArray(raw.dpi) ? raw.dpi.filter(v => Number.isInteger(v) && v >= 100 && v <= 26000).slice(0, 6) : [...defaultProfile.dpi];
-      const buttonMap = Array.isArray(raw.buttonMap) ? raw.buttonMap.slice(0, 6).map(v => typeof v === "string" ? v : "Отключена") : [...defaultProfile.buttonMap];
-      return { ...defaultProfile, ...raw, dpi: dpi.length ? dpi : [800], buttonMap: Array.from({ length: 6 }, (_, j) => buttonMap[j] ?? defaultProfile.buttonMap[j]), rgbSpeed: Number.isFinite(raw.rgbSpeed) ? Math.max(1, Math.min(10, Number(raw.rgbSpeed))) : 5 };
-    });
+    return Array.from({ length: 4 }, (_, i) => normalizeProfile(parsed[i], defaultProfile));
   } catch { return Array.from({ length: 4 }, freshProfile); }
 }
 function Titlebar() { const win = getCurrentWindow(); return <header className="titlebar" data-tauri-drag-region><div className="brand-lockup" data-tauri-drag-region><div className="brand-mark"><Crosshair size={15} strokeWidth={2.4} /></div><span>PHANTOM<span className="brand-light"> CONTROL</span></span><span className="titlebar-version">BETA 0.2</span></div><div className="titlebar-status"><span className="status-pill"><i/>DEVICE CENTER</span><span className="titlebar-separator"/><span className="titlebar-readonly">USB HID <b>·</b> READ ONLY</span></div><div className="window-actions"><button aria-label="Свернуть" onClick={() => void win.minimize()}><Minus size={14} /></button><button aria-label="Закрыть" className="close-window" onClick={() => void win.close()}><X size={15} /></button></div></header>; }
@@ -74,7 +70,7 @@ function App() {
   }), [profileIndex]);
   const resetProfile = () => { const next = profiles.map((p, i) => i === profileIndex ? freshProfile() : p); setProfiles(next); try { localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); } catch { setError("Не удалось сохранить сброшенный профиль."); } };
   const exportProfile = () => { const data = JSON.stringify({ app: "Phantom Control", version: 1, profile }, null, 2); const url = URL.createObjectURL(new Blob([data], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = `phantom-profile-${profileIndex + 1}.json`; link.click(); URL.revokeObjectURL(url); };
-  const importProfile = async (file?: File) => { if (!file) return; try { if (file.size > 64 * 1024) throw new Error("Файл профиля слишком большой."); const parsed = JSON.parse(await file.text()); if (parsed?.app !== "Phantom Control" || parsed?.version !== 1 || !parsed?.profile) throw new Error("Неподдерживаемый формат профиля."); const raw = parsed.profile as Partial<Profile>; if (!Array.isArray(raw.dpi) || raw.dpi.length < 1 || raw.dpi.length > 6 || raw.dpi.some(v => !Number.isInteger(v) || v < 100 || v > 26000)) throw new Error("Некорректные значения DPI."); if (!Array.isArray(raw.buttonMap) || raw.buttonMap.length !== 6 || raw.buttonMap.some(v => typeof v !== "string" || v.length > 40)) throw new Error("Некорректная карта кнопок."); const next = profiles.map((p, i) => i === profileIndex ? { ...defaultProfile, ...raw, dpi: [...raw.dpi!], buttonMap: [...raw.buttonMap!] } : p); setProfiles(next); localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); } catch (e) { setError(`Импорт профиля: ${String(e)}`); } };
+  const importProfile = async (file?: File) => { if (!file) return; try { if (file.size > 64 * 1024) throw new Error("Файл профиля слишком большой."); const parsed = JSON.parse(await file.text()); if (parsed?.app !== "Phantom Control" || parsed?.version !== 1 || !parsed?.profile) throw new Error("Неподдерживаемый формат профиля."); const normalized = normalizeProfile(parsed.profile, defaultProfile); if (!Array.isArray(parsed.profile.dpi) || parsed.profile.dpi.length < 1 || parsed.profile.dpi.length > 6 || normalized.dpi.length !== parsed.profile.dpi.length) throw new Error("Некорректные значения DPI."); if (!Array.isArray(parsed.profile.buttonMap) || parsed.profile.buttonMap.length !== 6 || parsed.profile.buttonMap.some((v: unknown) => typeof v !== "string" || v.length > 40)) throw new Error("Некорректная карта кнопок."); const next = profiles.map((p, i) => i === profileIndex ? normalized : p); setProfiles(next); localStorage.setItem(profileKey, JSON.stringify(next)); setError(null); } catch (e) { setError(`Импорт профиля: ${String(e)}`); } };
   const importArdorConfig = useCallback(async (file?: File) => {
     if (!file) return;
     try {
