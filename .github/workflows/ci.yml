@@ -1,12 +1,12 @@
 name: CI
 
 concurrency:
-  group: phantom-control-${{ github.workflow }}-${{ github.ref }}
+  group: phantom-control-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:
   push:
-    branches: [main, "ui/**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
