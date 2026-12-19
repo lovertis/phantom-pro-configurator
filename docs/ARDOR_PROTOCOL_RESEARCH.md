@@ -48,7 +48,7 @@ The header also contains sensor-specific DPI lookup constants, including a PAW33
 
 ## Executable format
 
-The bundled `Mouse Drive Beta.exe` is a 32-bit Windows PE executable with a CLR/.NET runtime header and an `mscoree.dll!_CorExeMain` entry point. This means the next productive static-analysis step is managed-assembly metadata/decompilation, rather than treating it as a native driver binary. The current environment did not include a .NET decompiler, so no method bodies or command serialization have been recovered yet.
+The bundled `Mouse Drive Beta.exe` is a 32-bit Windows PE executable with a CLR/.NET runtime header and an `mscoree.dll!_CorExeMain` entry point. Its manifest resources include Costura-packed native libraries, including `costura64.hidusb.dll` and `costura32.hidusb32.dll`. The x64 `HIDUsb.dll` was extracted from the embedded resource and confirmed as a 64-bit native DLL. `UsbFile.dll` and `UsbFile32.dll` are referenced by P/Invoke declarations but are not listed among the executable's embedded Costura resources.
 
 ## Native interface names found in executable strings
 
@@ -60,7 +60,7 @@ Static strings in `Mouse Drive Beta.exe` include names such as:
 - `UsbServer_ReadBatteryLevel`, `UsbServer_ReadDPILed`
 - `UsbServer_EnterDonglePair`, `UsbServer_SetLongRangeMode`
 
-These names are useful reverse-engineering leads only. The executable appears to use an internal USB/HID server layer, but exported names alone do not reveal argument layouts, report IDs, checksums, or safe command sequences.
+The x64 native `HIDUsb.dll` exports 180 named functions. These include `UsbFinder_FindHidDevicesByDeviceId`, `UsbServer_Start`, `UsbServer_ReadConfig`, `UsbServer_ReadCurrentDPI`, `UsbServer_ReadReportRate`, `UsbServer_SetCurrentConfig`, `UsbServer_WriteCommand`, and `UsbServer_InitWriteCommand`. This is stronger evidence than string references: the configuration API exists in the embedded native library. Export names alone still do not reveal the low-level HID report framing, checksums, or safe command sequence.
 
 ## Safety boundary
 
@@ -80,9 +80,15 @@ The supplied `Mouse Drive Beta.exe` is a managed .NET assembly. Metadata inspect
 - `DriverLib.UsbCommandID` values: `EncryptionData=1`, `PCDriverStatus=2`, `DeviceOnLine=3`, `BatteryLevel=4`, `DongleEnterPair=5`, `GetPairState=6`, `WriteFlashData=7`, `ReadFlashData=8`, `ClearSetting=9`, `StatusChanged=10`, `SetDeviceVidPid=11`, `SetDeviceDescriptorString=12`, `EnterUsbUpdateMode=13`, `GetCurrentConfig=14`, `SetCurrentConfig=15`, `ReadCIDMID=16`, `EnterMTKMode=17`, `ReadVersionID=18`, `Set4KDongleRGB=20`, `Get4KDongleRGBValue=21`, `SetLongRangeMode=22`, `GetLongRangeMode=23`, `WriteKBCIdMID=240`, `ReadKBCIdMID=241`.
 - The managed `DriverLib.UsbCommand` shape contains byte fields `ReportId`, `id`, `CommandStatus`, an integer `address`, and byte arrays `command` and `receivedData`.
 - `DriverLib.MouseConfig` exposes fields for report rate, max/current DPI, X/Y spin-down, lift-off height, debounce, Motion Sync, sleep timing, linear correction, Ripple Control and power-saving options. `DPIConfig` exposes X/Y DPI, an extra DPI byte and a byte-array color field.
-- The managed assembly declares P/Invoke imports from `HIDUsb.dll`, `HIDUsb32.dll`, `UsbFile.dll` and `UsbFile32.dll`. The supplied `Phantom_PRO_V2_wireless.zip` contains the managed EXE and system runtime DLLs but does not contain those four named native libraries alongside it.
-- The managed wrapper forwards operations such as `ReadConfig`, `SetCurrentConfig`, `ReadCurrentDPI` and `ReadReportRate` to native imports. Therefore these names and enum values describe the driver's API surface; **they do not establish HID report IDs, packet layout, checksum, report length, or safe command payloads**.
+- The executable's embedded Costura resources include `costura64.hidusb.dll` and `costura32.hidusb32.dll`. The x64 DLL was extracted and validated as a PE32+ DLL. It imports Windows HID, SetupAPI, User32, Advapi32, OLEAUT32 and VC runtime libraries.
+- The assembly's P/Invoke map assigns the main configuration functions to `HIDUsb.dll` (and its 32-bit counterpart). `UsbFile.dll` / `UsbFile32.dll` are used for firmware-file processing and feature-pair helpers; those libraries are not embedded in this EXE's manifest resource list.
+- `DriverLib.UsbServer` exposes `Start(string inputPath, string outputPath, OnDataReceived)`, `ReadConfig()`, `ReadCurrentDPI()`, `ReadReportRate()`, and `SetCurrentConfig(int)`. The P/Invoke start call is `CS_UsbServer_Start(StringBuilder inputPath, StringBuilder outputPath, OnUsbDataReceived)`.
+- The delegate metadata identifies `OnUsbDataReceived` as `void(IntPtr, int, IntPtr, int)`, and `OnDataReceived` as `void(UsbCommand)`. This indicates an asynchronous callback-driven server.
+- `CS_ProtocolDataParser` is exported/imported as an integer-returning parser taking a byte array and a reference to `UsbCommand`. This is a promising vendor-provided parser to recover next, rather than reimplementing packet checksums blindly.
+- The managed `UsbCommand` contains byte fields `ReportId`, `id`, `CommandStatus`, an integer `address`, and byte-array fields `command` and `receivedData`. The related `MouseConfig` and `DPIConfig` structures expose the settings listed above.
+
+These results establish a native configuration API and callback shape. They **do not yet establish** the marshaled native layout for every array/structure, exact endpoint path selection, report lengths, checksum rules, or physical device compatibility. No device commands have been sent and no hardware writes are enabled.
 
 ### Implementation consequence
 
-Do not send reports based only on `UsbCommandID` values or the managed `UsbCommand` field layout. The missing native transport libraries or an actual capture from this exact Phantom PRO V2 device are still needed to establish framing and report semantics. Until then the application should limit itself to descriptor discovery and local profile editing; any hardware write path remains disabled.
+Next work should wrap the original vendor `HIDUsb.dll` read-only path, with strict architecture and file validation, and use `CS_ProtocolDataParser` for received reports. Before any write command, validate descriptor selection, callback lifetime, parser output, and read-only config results against the exact physical Phantom PRO V2. Keep firmware update, pairing, flash writes, and reset commands out of scope.
