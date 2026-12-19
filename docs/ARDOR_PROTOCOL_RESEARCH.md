@@ -34,6 +34,18 @@ The original driver exposes labels/options for:
 
 These labels prove that the original software presents these settings; they do not prove a specific HID packet layout.
 
+## Sensor capability header
+
+The same official driver archive contains `driver_sensor.h`. Its static definitions list sensor families that the driver UI supports for several features:
+
+- sensor mode selection: 3395, 3311, 3370, 3335
+- lift-off calibration: 3395, 3370, 3399, 3335
+- Ripple Control and FixLine: 3395, 3311, 3370, 3335
+- Motion Sync: 3395
+- mouse-pad calibration: 3395, 3370
+
+The header also contains sensor-specific DPI lookup constants, including a PAW3395 entry family. This corroborates the driver configuration's `Sensor=3395` value and helps constrain future UI support. It still does not document USB/HID report IDs, packet fields, checksums, or write order, so it is not sufficient to implement hardware communication.
+
 ## Native interface names found in executable strings
 
 Static strings in `Mouse Drive Beta.exe` include names such as:
