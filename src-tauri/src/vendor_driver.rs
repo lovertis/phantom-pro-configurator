@@ -326,7 +326,11 @@ pub fn install(app_data_dir: &Path, source_base64: &str) -> Result<VendorDriverS
     }
     if let Err(error) = fs::rename(&temporary, &destination) {
         if had_previous {
-            let _ = fs::rename(&backup, &destination);
+            if let Err(restore_error) = fs::rename(&backup, &destination) {
+                return Err(format!(
+                    "Не удалось установить новую библиотеку ({error}) и восстановить предыдущую ({restore_error}). Резервная копия оставлена в папке приложения."
+                ));
+            }
         }
         return Err(format!("Не удалось установить библиотеку; предыдущая версия восстановлена: {error}"));
     }
