@@ -72,3 +72,17 @@ These names are useful reverse-engineering leads only. The executable appears to
 ## Current implementation
 
 The app currently enumerates HID devices and imports bounded profile values from a matching INI. It does not read or write device reports. This is intentional until the transport protocol is verified.
+
+## Managed-driver metadata findings (2026-12-19)
+
+The supplied `Mouse Drive Beta.exe` is a managed .NET assembly. Metadata inspection (type/field/member-reference and P/Invoke tables; no guessed HID packets) surfaced the following API vocabulary:
+
+- `DriverLib.UsbCommandID` values: `EncryptionData=1`, `PCDriverStatus=2`, `DeviceOnLine=3`, `BatteryLevel=4`, `DongleEnterPair=5`, `GetPairState=6`, `WriteFlashData=7`, `ReadFlashData=8`, `ClearSetting=9`, `StatusChanged=10`, `SetDeviceVidPid=11`, `SetDeviceDescriptorString=12`, `EnterUsbUpdateMode=13`, `GetCurrentConfig=14`, `SetCurrentConfig=15`, `ReadCIDMID=16`, `EnterMTKMode=17`, `ReadVersionID=18`, `Set4KDongleRGB=20`, `Get4KDongleRGBValue=21`, `SetLongRangeMode=22`, `GetLongRangeMode=23`, `WriteKBCIdMID=240`, `ReadKBCIdMID=241`.
+- The managed `DriverLib.UsbCommand` shape contains byte fields `ReportId`, `id`, `CommandStatus`, an integer `address`, and byte arrays `command` and `receivedData`.
+- `DriverLib.MouseConfig` exposes fields for report rate, max/current DPI, X/Y spin-down, lift-off height, debounce, Motion Sync, sleep timing, linear correction, Ripple Control and power-saving options. `DPIConfig` exposes X/Y DPI, an extra DPI byte and a byte-array color field.
+- The managed assembly declares P/Invoke imports from `HIDUsb.dll`, `HIDUsb32.dll`, `UsbFile.dll` and `UsbFile32.dll`. The supplied `Phantom_PRO_V2_wireless.zip` contains the managed EXE and system runtime DLLs but does not contain those four named native libraries alongside it.
+- The managed wrapper forwards operations such as `ReadConfig`, `SetCurrentConfig`, `ReadCurrentDPI` and `ReadReportRate` to native imports. Therefore these names and enum values describe the driver's API surface; **they do not establish HID report IDs, packet layout, checksum, report length, or safe command payloads**.
+
+### Implementation consequence
+
+Do not send reports based only on `UsbCommandID` values or the managed `UsbCommand` field layout. The missing native transport libraries or an actual capture from this exact Phantom PRO V2 device are still needed to establish framing and report semantics. Until then the application should limit itself to descriptor discovery and local profile editing; any hardware write path remains disabled.
