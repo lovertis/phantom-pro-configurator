@@ -39,7 +39,16 @@ function boundedNumber(value: string | undefined, label: string, min: number, ma
   return number;
 }
 
-function warn(warnings: string[], message: string): void {\n  if (warnings.length < MAX_PARSE_WARNINGS) warnings.push(message);\n}\n\nfunction pushTag(stack: string[], name: string): void {\n  if (stack.length >= MAX_XML_DEPTH) throw new MacroParseError(`XML nesting exceeds ${MAX_XML_DEPTH} levels`);\n  pushTag(stack, name);\n}\n\nfunction add(actions: MacroAction[], action: MacroAction): void {
+function warn(warnings: string[], message: string): void {
+  if (warnings.length < MAX_PARSE_WARNINGS) warnings.push(message);
+}
+
+function pushTag(stack: string[], name: string): void {
+  if (stack.length >= MAX_XML_DEPTH) throw new MacroParseError(`XML nesting exceeds ${MAX_XML_DEPTH} levels`);
+  stack.push(name);
+}
+
+function add(actions: MacroAction[], action: MacroAction): void {
   if (actions.length >= MAX_MACRO_ACTIONS) throw new MacroParseError(`Macro exceeds ${MAX_MACRO_ACTIONS} actions`);
   actions.push(action);
 }
@@ -55,7 +64,7 @@ function parseXml(source: string): MacroParseResult {
   const warnings: string[] = [];
   const xml = source.replace(/<!--[\s\S]*?-->/g, "");
   if (/<!--/.test(xml) || /<!\[CDATA\[|<!DOCTYPE|<!ENTITY/i.test(xml)) throw new MacroParseError("Unsupported or malformed XML construct");
-  const tokenPattern = /<\/?[A-Za-z_][A-Za-z0-9_.:-]*(?:\s+[^<>]*?)?\s*\/?>|[^<]+|</g;
+  const tokenPattern = /<\\?[^?]*\\?>|<\\/?[A-Za-z_][A-Za-z0-9_.:-]*(?:\\s+[^<>]*?)?\\s*\\/?>|[^<]+|</g;
   const stack: string[] = [];
   let position = 0;
   let match: RegExpExecArray | null;
