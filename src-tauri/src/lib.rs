@@ -170,7 +170,7 @@ fn capture_hid_reports(
     while started.elapsed() < Duration::from_millis(duration_ms) && reports.len() < MAX_REPORTS {
         let elapsed = started.elapsed();
         let remaining = duration_ms.saturating_sub(elapsed.as_millis() as u64);
-        let timeout = remaining.min(250).max(1) as i32;
+        let timeout = remaining.min(50).max(1) as i32;
         let count = device
             .read_timeout(&mut buffer, timeout)
             .map_err(|error| format!("Ошибка чтения HID-отчёта: {error}"))?;
