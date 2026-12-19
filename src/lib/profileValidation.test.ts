@@ -24,7 +24,7 @@ describe("normalizeProfile", () => {
       polling: 333, unexpected: "injected",
     }, defaults);
     expect(normalized.dpi).toEqual([100, 800]);
-    expect(normalized.debounce).toBe(4);
+    expect(normalized.debounce).toBe(20);
     expect(normalized.rotation).toBe(30);
     expect(normalized.brightness).toBe(0);
     expect(normalized.rgbSpeed).toBe(5);
