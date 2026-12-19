@@ -55,10 +55,11 @@ export function parseArdorConfig(source: string): ArdorConfigImport {
   if (!option || !device) throw new ArdorConfigError("Не найдены секции [Option] и [Device1].");
 
   // The official wireless package identifies this exact mouse/receiver pair using base64 strings.
-  const vendor = decodeBase64(option.get("vid"));
-  const mousePid = decodeBase64(option.get("m_pid"));
-  const receiverPid = decodeBase64(option.get("d_pid"));
-  if (vendor !== "Ardor3554" || mousePid !== "ArdorF52E" || receiverPid !== "ArdorF52D") {
+  // Compare exact encoded identifiers from the official INI to avoid runtime-dependent decoding differences.
+  const vendor = option.get("vid");
+  const mousePid = option.get("m_pid");
+  const receiverPid = option.get("d_pid");
+  if (vendor !== "QXJkb3IzNTU0" || mousePid !== "QXJkb3JGNTJF" || receiverPid !== "QXJkb3JGNTJE") {
     throw new ArdorConfigError("Этот INI не идентифицирован как конфигурация Phantom PRO V2 Wireless.");
   }
 
